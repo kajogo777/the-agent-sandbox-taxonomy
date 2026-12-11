@@ -1666,3 +1666,76 @@ products:
   last_reviewed: '2026-03-19'
   evidence_level: source-code
   reviewed_by: null
+- name: Floo Sandbox
+  portability:
+  - cloud
+  - kvm
+  layers:
+    L1:
+      s: 4
+      g: 1
+      note: 'Firecracker microVM with its own Linux kernel, attached to a persistent workspace only while a command runs
+        (hybrid sandbox: files are editable with the VM off, the VM boots on those same files to execute). S:4 — structural:
+        KVM-isolated microVM, so the host kernel attack surface does not exist inside the sandbox, consistent with E2B L1.
+        G:1 — binary: a sandbox either has its VM attached or not, with no per-workload isolation tuning. Evidence:
+        https://getfloo.com/sandboxes and the floo-sandbox Python SDK (https://pypi.org/project/floo-sandbox/), whose
+        README describes the micro-VM attaching on command execution and detaching when idle'
+    L2:
+      s: 4
+      g: 2
+      note: 'Per-sandbox CPU and memory sizing (cpu/memory request and limit, fitted to fixed VM sizes), a sandbox timeout
+        (300s default in the SDK) and idle timeout after which the VM detaches. S:4 — limits are set by VM allocation
+        outside the guest: the machine boots with the requested vCPUs and memory and a control group caps CPU time, so
+        guest code cannot raise its own ceiling, consistent with E2B/Fly.io Sprites L2. G:2 — CPU, memory, and timeout are
+        independently configurable per sandbox. WARNING: disk size follows the fitted VM size tier and is not independently
+        configurable in the SDK. Evidence: floo-sandbox SDK Sandbox.create signature and size module (cpu/memory
+        request-limit pairs, cgroup CPU cap), https://getfloo.com/sandboxes'
+    L3:
+      s: 4
+      g: 1
+      note: 'Isolated guest filesystem on the sandbox workspace disk; no host filesystem is exposed, and file access with
+        the VM off goes through the Floo API rather than a host mount. S:4 — structural: the guest sees only its own disk,
+        consistent with E2B L3. G:1 — binary: no path-level allowlist/blocklist inside the guest. WARNING: unlike ephemeral
+        sandboxes, workspace files and installed packages persist on the disk between VM attachments until the sandbox is
+        terminated, so file-level persistence inside the workspace is by design. Evidence: https://getfloo.com/sandboxes
+        (files stay on the sandbox disk when its VM stops), floo-sandbox SDK filesystem API'
+    L4:
+      s: 2
+      g: 2
+      note: 'Host-enforced outbound policy per sandbox: block_network reaches nothing, or outbound_cidr_allowlist and
+        outbound_domain_allowlist restrict egress to listed CIDRs/domains, with each CIDR installed as a rule on the host
+        when a machine boots. S:2 — software-enforced outside the guest by the host, so sandbox code cannot circumvent it
+        from inside, but the operator can reconfigure it at creation; not scored S:3/S:4 because the default is open (see
+        warning) and enforcement is host policy rather than absence of a network device. G:2 — CIDR and domain allowlists,
+        not content-aware (no HTTP method/path inspection). WARNING: a sandbox that sets no network options reaches the
+        public internet by default; the allowlist/blocked modes are opt-in. Evidence: floo-sandbox SDK network module
+        ("as a host enforces them", host CIDR rules) and Sandbox.create network options'
+    L5:
+      s: 1
+      g: 2
+      note: 'Secrets and env vars are delivered to commands as environment variables: inline env/Secret values, or named
+        secrets Floo keeps for the app and hands sealed to the sandbox host by name so the calling program never holds the
+        value. S:1 — cooperative at the point of use: once delivered, values are visible inside the sandbox environment to
+        the code running there, and there is no credential proxy keeping secrets out of the guest, consistent with
+        E2B/Modal L5. G:2 — named secrets are selectable per sandbox and per exec call. Evidence: floo-sandbox SDK secret
+        module (named secrets handed sealed to the host; variables a sandbox or one command runs with)'
+    L6:
+      s: null
+      g: null
+      note: ''
+    L7:
+      s: 1
+      g: 1
+      note: 'Per-exec stdout/stderr streaming and exit codes, sandbox listing and tags via the SDK/API; no documented
+        command-level audit log or tamper-evident logging. S:1 — session/exec-level output only, with no audit trail a
+        reviewer can rely on after the fact. G:1 — binary: output is captured per execution, with no per-command audit
+        granularity. NEEDS REVIEW: scored from public SDK/docs only; platform-side logging beyond the SDK surface was not
+        assessed. Evidence: floo-sandbox SDK (exec stdout/stderr, Sandbox.list, tags), https://getfloo.com/sandboxes'
+  notes: 'Vendor self-assessment. Hybrid model: persistent workspace plus a Firecracker microVM attached only while commands
+    run. Gaps: L4 is open to the public internet unless block_network or an allowlist is set, L5 (secrets visible as env
+    vars inside the guest, no credential proxy), L6 (no action governance), L7 (exec output only, no audit log).
+    Complements: credential proxy for L5, governance overlay for L6, external SIEM/audit for L7. Floo offers a 7-day free
+    trial.'
+  last_reviewed: '2026-12-11'
+  evidence_level: docs
+  reviewed_by: null
